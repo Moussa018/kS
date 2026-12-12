@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Service
+metadata: { name: redis, namespace: hitcounter }
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379, targetPort: 6379 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: redis, namespace: hitcounter }
+spec:
+  serviceName: redis
+  replicas: 1
+  selector: { matchLabels: { app: redis } }
+  template:
+    metadata: { labels: { app: redis } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["--appendonly", "yes"]   # AOF: every write is persisted to /data
+          ports: [{ containerPort: 6379 }]
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits:   { cpu: 250m, memory: 128Mi }
+          readinessProbe:
+            exec: { command: ["redis-cli", "ping"] }
+            periodSeconds: 3
+          volumeMounts: [{ name: data, mountPath: /data }]
+  # kind's default StorageClass ("standard", local-path) creates a volume on the
+  # node where redis-0 first lands, and pins the pod to that node. See drill 7.
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 200Mi } }
